@@ -142,19 +142,38 @@ export function RepasseParticularComponent() {
   const calc = useMemo(() => {
     const gross = parseMoney(form.gross_value);
     const valorClinica = parseMoney(form.valor_clinica);
-    const isSplit = form.is_split_payment && parseMoney(form.cash_amount) > 0 && parseMoney(form.cash_amount) < gross;
-    const effectiveMethod = isSplit ? form.other_payment_method : form.payment_method;
-    const effectiveTaxRate = isSplit ? Number(form.other_payment_tax_rate) || 0 : Number(form.payment_tax_rate) || 0;
-    const paymentTaxAmount = (gross * effectiveTaxRate) / 100;
-    const invoiceTaxRate = Number(form.invoice_tax_rate) || 0;
-    const invoiceTaxAmount = (gross * invoiceTaxRate) / 100;
+    
+    // Custos diretos
     const medCost = parseMoney(form.medication_cost);
     const supCost = parseMoney(form.supplies_cost);
     const othCost = parseMoney(form.other_costs);
-    const totalDeductions = paymentTaxAmount + invoiceTaxAmount + medCost + supCost + othCost;
-    const netClinic = gross - totalDeductions;
+    const totalDirectCosts = medCost + supCost + othCost;
+
+    const isSplit = form.is_split_payment && parseMoney(form.cash_amount) > 0 && parseMoney(form.cash_amount) < gross;
+    const effectiveMethod = isSplit ? form.other_payment_method : form.payment_method;
+    const effectiveTaxRate = isSplit ? Number(form.other_payment_tax_rate) || 0 : Number(form.payment_tax_rate) || 0;
+    
+    const paymentTaxAmount = (gross * effectiveTaxRate) / 100;
+    const invoiceTaxRate = Number(form.invoice_tax_rate) || 0;
+    const invoiceTaxAmount = (gross * invoiceTaxRate) / 100;
+    
+    // NOVA REGRA: Custos diretos reduzem a base do repasse antes de tirar a clínica
+    const baseRepasse = gross - totalDirectCosts;
+    const valorRepasse = baseRepasse - valorClinica;
+    
+    // O líquido agora é o próprio valor de repasse (o que sobra pro médico)
+    const netClinic = valorRepasse; 
+    
+    // Deduções totais (custos diretos + taxas + impostos)
+    const totalDeductions = totalDirectCosts + paymentTaxAmount + invoiceTaxAmount;
+    
     const cashAmount = isSplit ? parseMoney(form.cash_amount) : (form.payment_method === 'especie' ? gross : 0);
-    return { gross, valorClinica, valorRepasse: gross - valorClinica, isSplit, effectiveMethod, effectiveTaxRate, paymentTaxAmount, invoiceTaxAmount, medCost, supCost, othCost, totalDeductions, netClinic, cashAmount };
+    
+    return { 
+      gross, valorClinica, valorRepasse, isSplit, effectiveMethod, effectiveTaxRate, 
+      paymentTaxAmount, invoiceTaxAmount, medCost, supCost, othCost, totalDirectCosts,
+      totalDeductions, netClinic, cashAmount, baseRepasse
+    };
   }, [form]);
 
   const openNew = () => {
@@ -486,7 +505,7 @@ export function RepasseParticularComponent() {
                   <MoneyInput value={form.valor_clinica} onChange={(v) => update('valor_clinica', v)} />
                 </div>
                 <div className="rp-field">
-                  <label>Valor de repasse (bruto − clínica)</label>
+                  <label>Valor de repasse médico</label>
                   <input
                     type="text"
                     readOnly
@@ -604,55 +623,69 @@ export function RepasseParticularComponent() {
                 <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Calculator size={20} style={{ color: '#4a2d6e' }} /> Demonstrativo financeiro
                 </div>
+                
                 <div className="rp-calc-row">
                   <span className="rp-calc-label">Valor bruto</span>
                   <span className="rp-calc-val">{money(calc.gross)}</span>
                 </div>
-                <div className="rp-calc-row">
-                  <span className="rp-calc-label">Valor da clínica</span>
-                  <span className="rp-calc-val">-{money(calc.valorClinica)}</span>
-                </div>
-                <div className="rp-calc-row">
-                  <span className="rp-calc-label">Valor de repasse</span>
-                  <span className={`rp-calc-val ${calc.valorRepasse < 0 ? 'red' : 'green'}`}>{money(calc.valorRepasse)}</span>
-                </div>
-                {calc.paymentTaxAmount > 0 && (
-                  <div className="rp-calc-row">
-                    <span className="rp-calc-label">Taxa da operadora ({calc.effectiveTaxRate}%)</span>
-                    <span className="rp-calc-val red">-{money(calc.paymentTaxAmount)}</span>
-                  </div>
-                )}
-                {calc.invoiceTaxAmount > 0 && (
-                  <div className="rp-calc-row">
-                    <span className="rp-calc-label">Imposto ({Number(form.invoice_tax_rate)}%)</span>
-                    <span className="rp-calc-val red">-{money(calc.invoiceTaxAmount)}</span>
-                  </div>
-                )}
+                
                 {calc.medCost > 0 && (
                   <div className="rp-calc-row">
-                    <span className="rp-calc-label">Medicação</span>
+                    <span className="rp-calc-label">(-) Medicação</span>
                     <span className="rp-calc-val red">-{money(calc.medCost)}</span>
                   </div>
                 )}
+                
                 {calc.supCost > 0 && (
                   <div className="rp-calc-row">
-                    <span className="rp-calc-label">Insumos</span>
+                    <span className="rp-calc-label">(-) Insumos</span>
                     <span className="rp-calc-val red">-{money(calc.supCost)}</span>
                   </div>
                 )}
+                
                 {calc.othCost > 0 && (
                   <div className="rp-calc-row">
-                    <span className="rp-calc-label">Outros custos</span>
+                    <span className="rp-calc-label">(-) Outros custos</span>
                     <span className="rp-calc-val red">-{money(calc.othCost)}</span>
                   </div>
                 )}
+
+                {calc.totalDirectCosts > 0 && (
+                  <div className="rp-calc-row" style={{ borderBottom: '1px dashed #d4cde0', paddingBottom: 8, marginBottom: 4 }}>
+                    <span className="rp-calc-label" style={{ fontWeight: 600 }}>(=) Base para repasse</span>
+                    <span className="rp-calc-val">{money(calc.baseRepasse)}</span>
+                  </div>
+                )}
+                
+                <div className="rp-calc-row">
+                  <span className="rp-calc-label">(-) Valor da clínica</span>
+                  <span className="rp-calc-val red">-{money(calc.valorClinica)}</span>
+                </div>
+                
+                {calc.paymentTaxAmount > 0 && (
+                  <div className="rp-calc-row">
+                    <span className="rp-calc-label">(-) Taxa da operadora ({calc.effectiveTaxRate}%)</span>
+                    <span className="rp-calc-val red">-{money(calc.paymentTaxAmount)}</span>
+                  </div>
+                )}
+                
+                {calc.invoiceTaxAmount > 0 && (
+                  <div className="rp-calc-row">
+                    <span className="rp-calc-label">(-) Imposto ({Number(form.invoice_tax_rate)}%)</span>
+                    <span className="rp-calc-val red">-{money(calc.invoiceTaxAmount)}</span>
+                  </div>
+                )}
+
                 <div className="rp-calc-row" style={{ borderTop: '2px solid #d4cde0', marginTop: 8, paddingTop: 12 }}>
                   <span className="rp-calc-label" style={{ fontWeight: 600 }}>Total de deduções</span>
                   <span className="rp-calc-val red" style={{ fontSize: 16 }}>-{money(calc.totalDeductions)}</span>
                 </div>
+                
                 <div className="rp-calc-row" style={{ marginTop: 4 }}>
-                  <span className="rp-calc-label" style={{ fontWeight: 700, fontSize: 16 }}>Líquido para a clínica</span>
-                  <span className={`rp-calc-val ${calc.netClinic < 0 ? 'red' : 'green'}`} style={{ fontSize: 20 }}>{calc.netClinic < 0 && '-'}{money(Math.abs(calc.netClinic))}</span>
+                  <span className="rp-calc-label" style={{ fontWeight: 700, fontSize: 16 }}>Repasse médico (Líquido)</span>
+                  <span className={`rp-calc-val ${calc.netClinic < 0 ? 'red' : 'green'}`} style={{ fontSize: 20 }}>
+                    {calc.netClinic < 0 && '-'}{money(Math.abs(calc.netClinic))}
+                  </span>
                 </div>
               </div>
 
@@ -687,7 +720,7 @@ export function RepasseParticularComponent() {
                   <strong style={{ color: '#b04545' }}>-{money(calc.totalDeductions)}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 16, borderTop: '2px solid #d4cde0', marginTop: 4, paddingTop: 8 }}>
-                  <span style={{ fontWeight: 600 }}>Líquido clínica</span>
+                  <span style={{ fontWeight: 600 }}>Repasse médico</span>
                   <strong style={{ color: calc.netClinic < 0 ? '#b04545' : '#2e7d4f' }}>{money(calc.netClinic)}</strong>
                 </div>
               </div>
