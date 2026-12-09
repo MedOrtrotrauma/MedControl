@@ -112,7 +112,7 @@ export function RepasseParticularComponent() {
       dbHelpers.getProcedimentos(),
     ]);
     if (res.data) {
-      setItems((res.data as Repasse[]).filter((r) => r.repasse_particular === true));
+      setItems(res.data as any[]); 
     }
     if (medRes.data) setMedicos(medRes.data as Medico[]);
     if (uniRes.data) setUnidades(uniRes.data as Unidade[]);
@@ -181,15 +181,15 @@ export function RepasseParticularComponent() {
     setShowForm(true);
   };
 
-  const openEdit = (item: Repasse) => {
+  const openEdit = (item: any) => {
     setEditing(item);
     setForm({
-      date: item.data_cirurgia || new Date().toISOString().slice(0, 10),
+      date: item.data_procedimento || new Date().toISOString().slice(0, 10),
       medico_id: String(item.medico_id),
       unidade_id: item.unidade_id ? String(item.unidade_id) : '',
       patient_name: item.nome_paciente || '',
-      procedure_type: item.tipo_procedimento || '',
-      gross_value: String(item.valor || 0),
+      procedure_type: item.procedimento_descricao || '',
+      gross_value: String(item.valor_bruto || 0),
       valor_clinica: String(item.valor_clinica || 0),
       payment_method: item.forma_pagamento || 'pix',
       payment_tax_rate: String(item.payment_tax_rate || 0),
@@ -217,57 +217,49 @@ export function RepasseParticularComponent() {
     setLoading(true);
     const gross = parseMoney(form.gross_value);
 
+    // Payload ajustado para a tabela `repasses_particulares`
     const payload = {
       medico_id: Number(form.medico_id),
-      hospital_id: null,
-      nome_paciente: form.patient_name.trim(),
-      data_cirurgia: form.date,
-      tipo: 'consulta' as const,
-      is_particular: true,
-      repasse_particular: true,
-      tipo_procedimento_detalhado: 'cirurgia_particular' as const,
-      tipo_procedimento: form.procedure_type || null,
-      forma_pagamento: calc.isSplit ? 'mixed' : form.payment_method,
-      quantidade: 1,
-      valor: gross,
-      valor_clinica: calc.valorClinica,
-      valor_repasse: calc.valorRepasseBase,
-      valor_repasse_medico: calc.netClinic,
       unidade_id: form.unidade_id ? Number(form.unidade_id) : null,
-      desconto_paciente: 0,
-      desconto_cartao: 0,
-      valor_glosa: 0,
-      valor_recebido: gross,
-      destinatario_tipo: 'socio' as const,
-      auxilio_1: 0, auxilio_2: 0, taxa_1_5: 0, imposto_percentual: 0, outras_deducoes: 0,
-      valor_liquido: calc.netClinic,
-      percentual_terceiro: 0, valor_terceiro: 0, saldo_controle: 0,
-      month_reference: form.month_reference,
-      observacao: form.observations || null,
-      status_pagamento: 'pendente' as const,
-      data_pagamento: null,
-      check_conferencia: false,
+      nome_paciente: form.patient_name.trim(),
+      data_procedimento: form.date,
+      procedimento_descricao: form.procedure_type || null,
+      forma_pagamento: calc.isSplit ? 'especie' : form.payment_method, // A tabela não aceita 'mixed'
       is_split_payment: calc.isSplit,
       cash_amount: calc.cashAmount,
       other_payment_method: calc.isSplit ? form.other_payment_method : null,
+      
+      valor_bruto: gross,
+      valor_recebido: gross,
+      
       payment_tax_rate: calc.effectiveTaxRate,
       payment_tax_amount: calc.paymentTaxAmount,
       invoice_tax_rate: 0,
       invoice_tax_amount: 0,
+      
       medication_cost: calc.medCost,
       supplies_cost: calc.supCost,
       other_costs: calc.othCost,
       other_costs_description: form.other_costs_description || null,
+      
       total_deductions: calc.totalDeductions,
-      net_clinic_value: calc.netClinic,
+      valor_liquido: calc.netClinic,
+      valor_repasse_medico: calc.netClinic,
+      
+      month_reference: form.month_reference,
+      observacao: form.observations || null,
+      status_pagamento: 'pendente',
+      
+      destinatario_tipo: 'socio',
+      installments: 1,
+      check_conferencia: false,
       cash_settlement_type: (form.payment_method === 'especie' || calc.isSplit) ? form.cash_settlement_type : null,
-      has_medication: calc.medCost > 0,
-      has_other_costs: calc.othCost > 0,
     };
 
+    // Chamando as funções corretas da tabela `repasses_particulares`
     const result = editing
-      ? await dbHelpers.updateRepasse(editing.id, payload)
-      : await dbHelpers.createRepasse(payload);
+      ? await dbHelpers.updateRepasseParticular(editing.id, payload)
+      : await dbHelpers.createRepasseParticular(payload);
 
     if (result.error) {
       alert('Erro ao salvar: ' + result.error.message);
@@ -281,19 +273,19 @@ export function RepasseParticularComponent() {
 
   const remove = async (id: number) => {
     if (!window.confirm('Excluir este lançamento?')) return;
-    const res = await dbHelpers.deleteRepasse(id);
+    const res = await dbHelpers.deleteRepasseParticular(id);
     if (res.error) alert('Erro ao excluir: ' + res.error.message);
     else await load();
   };
 
-  const filtered = items.filter((item) => {
+  const filtered = items.filter((item: any) => {
     const text = `${item.nome_paciente} ${item.medico?.nome || ''}`.toLowerCase();
     return text.includes(search.toLowerCase()) && (!filterMedico || String(item.medico_id) === filterMedico);
   });
 
-  const totalBruto = filtered.reduce((s, i) => s + Number(i.valor || 0), 0);
-  const totalDeducoes = filtered.reduce((s, i) => s + Number(i.total_deductions || 0), 0);
-  const totalLiquido = filtered.reduce((s, i) => s + Number(i.net_clinic_value || i.valor_liquido || 0), 0);
+  const totalBruto = filtered.reduce((s, i: any) => s + Number(i.valor_bruto || 0), 0);
+  const totalDeducoes = filtered.reduce((s, i: any) => s + Number(i.total_deductions || 0), 0);
+  const totalLiquido = filtered.reduce((s, i: any) => s + Number(i.valor_liquido || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -397,21 +389,21 @@ export function RepasseParticularComponent() {
                   <FileText size={32} style={{ margin: '0 auto 8px', opacity: 0.4 }} />
                   <div>Nenhum lançamento para {monthLabel(month)}.</div>
                 </td></tr>
-              ) : filtered.map((item) => (
+              ) : filtered.map((item: any) => (
                 <tr key={item.id} style={{ borderBottom: '1px solid #f0edf4', transition: 'background .12s' }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = '#faf9fc')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}>
-                  <td style={{ padding: '10px 16px' }}>{formatDate(item.data_cirurgia)}</td>
+                  <td style={{ padding: '10px 16px' }}>{formatDate(item.data_procedimento)}</td>
                   <td style={{ padding: '10px 16px', fontWeight: 500 }}>{item.medico?.nome || '-'}</td>
                   <td style={{ padding: '10px 16px' }}>{item.nome_paciente}</td>
-                  <td style={{ padding: '10px 16px' }}>{item.tipo_procedimento || '-'}</td>
+                  <td style={{ padding: '10px 16px' }}>{item.procedimento_descricao || '-'}</td>
                   <td style={{ padding: '10px 16px' }}>
                     {item.is_split_payment ? 'Dividido' : (item.forma_pagamento || '-')}
                     {item.is_split_payment && item.cash_amount ? ` (${money(Number(item.cash_amount))} + ${item.other_payment_method || '-'})` : ''}
                   </td>
-                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }}>{money(Number(item.valor))}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }}>{money(Number(item.valor_bruto))}</td>
                   <td style={{ padding: '10px 16px', textAlign: 'right', color: '#b04545' }}>{money(Number(item.total_deductions))}</td>
-                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600, color: '#2e7d4f' }}>{money(Number(item.net_clinic_value || item.valor_liquido))}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600, color: '#2e7d4f' }}>{money(Number(item.valor_liquido))}</td>
                   <td style={{ padding: '10px 16px', textAlign: 'center' }}>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>
                       <button onClick={() => openEdit(item)} style={{ padding: 6, color: '#4a6bae', borderRadius: 6, border: 'none', background: 'transparent', cursor: 'pointer' }} title="Editar">
