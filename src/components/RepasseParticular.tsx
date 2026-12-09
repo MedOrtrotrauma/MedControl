@@ -153,22 +153,25 @@ export function RepasseParticularComponent() {
     
     const paymentTaxAmount = (gross * effectiveTaxRate) / 100;
     
-    // Cálculo do Repasse: Bruto - Custos - Clínica - Taxa
+    // Cálculo do Repasse Base: Bruto - Custos - Clínica - Taxa
     const baseRepasse = gross - totalDirectCosts;
-    const valorRepasse = baseRepasse - valorClinica - paymentTaxAmount;
+    const valorRepasseBase = baseRepasse - valorClinica - paymentTaxAmount;
     
-    // O líquido final é o valor de repasse
-    const netClinic = valorRepasse; 
+    // NOVA REGRA: Dinheiro levado no dia deduz do repasse
+    let cashDeduction = 0;
+    const cashAmountValue = isSplit ? parseMoney(form.cash_amount) : (form.payment_method === 'especie' ? gross : 0);
     
-    // Deduções totais (custos diretos + taxa)
-    const totalDeductions = totalDirectCosts + paymentTaxAmount;
-    
-    const cashAmount = isSplit ? parseMoney(form.cash_amount) : (form.payment_method === 'especie' ? gross : 0);
+    if (form.cash_settlement_type === 'doctor_took' && (form.payment_method === 'especie' || isSplit)) {
+      cashDeduction = cashAmountValue;
+    }
+
+    const netClinic = valorRepasseBase - cashDeduction;
+    const totalDeductions = totalDirectCosts + paymentTaxAmount + cashDeduction;
     
     return { 
-      gross, valorClinica, valorRepasse, isSplit, effectiveMethod, effectiveTaxRate, 
+      gross, valorClinica, valorRepasseBase, netClinic, isSplit, effectiveMethod, effectiveTaxRate, 
       paymentTaxAmount, medCost, supCost, othCost, totalDirectCosts,
-      totalDeductions, netClinic, cashAmount, baseRepasse
+      totalDeductions, cashAmount: cashAmountValue, baseRepasse, cashDeduction
     };
   }, [form]);
 
@@ -228,7 +231,7 @@ export function RepasseParticularComponent() {
       quantidade: 1,
       valor: gross,
       valor_clinica: calc.valorClinica,
-      valor_repasse: calc.valorRepasse,
+      valor_repasse: calc.valorRepasseBase,
       valor_repasse_medico: calc.netClinic,
       unidade_id: form.unidade_id ? Number(form.unidade_id) : null,
       desconto_paciente: 0,
@@ -249,8 +252,8 @@ export function RepasseParticularComponent() {
       other_payment_method: calc.isSplit ? form.other_payment_method : null,
       payment_tax_rate: calc.effectiveTaxRate,
       payment_tax_amount: calc.paymentTaxAmount,
-      invoice_tax_rate: 0, // Removido do form, salva como 0
-      invoice_tax_amount: 0, // Removido do form, salva como 0
+      invoice_tax_rate: 0,
+      invoice_tax_amount: 0,
       medication_cost: calc.medCost,
       supplies_cost: calc.supCost,
       other_costs: calc.othCost,
@@ -656,6 +659,13 @@ export function RepasseParticularComponent() {
                   <div className="rp-calc-row">
                     <span className="rp-calc-label">(-) Taxa da operadora ({calc.effectiveTaxRate}%)</span>
                     <span className="rp-calc-val red">-{money(calc.paymentTaxAmount)}</span>
+                  </div>
+                )}
+
+                {calc.cashDeduction > 0 && (
+                  <div className="rp-calc-row">
+                    <span className="rp-calc-label">(-) Adiantamento (dinheiro levado)</span>
+                    <span className="rp-calc-val red">-{money(calc.cashDeduction)}</span>
                   </div>
                 )}
 
