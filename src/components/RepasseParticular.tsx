@@ -29,7 +29,7 @@ interface FormData {
   valor_clinica: string;
   payment_method: string;
   payment_tax_rate: string;
-  invoice_tax_rate: string; // Reincluído
+  invoice_tax_rate: string;
   medication_cost: string;
   supplies_cost: string;
   other_costs: string;
@@ -53,7 +53,7 @@ const initialForm = (month: string): FormData => ({
   valor_clinica: '',
   payment_method: 'pix',
   payment_tax_rate: '0',
-  invoice_tax_rate: '12', // Valor padrão definido pelo exemplo
+  invoice_tax_rate: '12',
   medication_cost: '0',
   supplies_cost: '0',
   other_costs: '0',
@@ -189,24 +189,31 @@ export function RepasseParticularComponent() {
 
   const openEdit = (item: any) => {
     setEditing(item);
+    
+    // Função auxiliar para garantir que os números do banco viram string com vírgula (ex: 2000.50 -> "2000,50")
+    const formatNum = (val: any) => {
+      if (val === null || val === undefined) return '0';
+      return String(val).replace('.', ','); 
+    };
+
     setForm({
       date: item.data_procedimento || new Date().toISOString().slice(0, 10),
       medico_id: String(item.medico_id),
       unidade_id: item.unidade_id ? String(item.unidade_id) : '',
       patient_name: item.nome_paciente || '',
       procedure_type: item.procedimento_descricao || '',
-      gross_value: String(item.valor_bruto || 0),
-      valor_clinica: String(item.valor_clinica || 0),
+      gross_value: formatNum(item.valor_bruto),
+      valor_clinica: formatNum(item.valor_clinica || 0),
       payment_method: item.forma_pagamento || 'pix',
-      payment_tax_rate: String(item.payment_tax_rate || 0),
-      invoice_tax_rate: String(item.invoice_tax_rate || 0), // Carrega do banco
-      medication_cost: String(item.medication_cost || 0),
-      supplies_cost: String(item.supplies_cost || 0),
-      other_costs: String(item.other_costs || 0),
+      payment_tax_rate: formatNum(item.payment_tax_rate || 0),
+      invoice_tax_rate: formatNum(item.invoice_tax_rate || 0),
+      medication_cost: formatNum(item.medication_cost || 0),
+      supplies_cost: formatNum(item.supplies_cost || 0),
+      other_costs: formatNum(item.other_costs || 0),
       other_costs_description: item.other_costs_description || '',
       observations: item.observacao || '',
       is_split_payment: item.is_split_payment || false,
-      cash_amount: String(item.cash_amount || 0),
+      cash_amount: formatNum(item.cash_amount || 0),
       other_payment_method: item.other_payment_method || 'pix',
       other_payment_tax_rate: '0',
       cash_settlement_type: item.cash_settlement_type || 'left_at_clinic',
@@ -237,11 +244,12 @@ export function RepasseParticularComponent() {
       
       valor_bruto: gross,
       valor_recebido: gross,
+      valor_clinica: calc.valorClinica, // Agora existe no banco
       
       payment_tax_rate: calc.effectiveTaxRate,
       payment_tax_amount: calc.paymentTaxAmount,
-      invoice_tax_rate: calc.invoiceTaxRate, // Salva no banco
-      invoice_tax_amount: calc.invoiceTaxAmount, // Salva no banco
+      invoice_tax_rate: calc.invoiceTaxRate,
+      invoice_tax_amount: calc.invoiceTaxAmount,
       
       medication_cost: calc.medCost,
       supplies_cost: calc.supCost,
