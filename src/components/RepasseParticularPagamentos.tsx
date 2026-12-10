@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   Wallet, Filter, Search, X, CheckCircle, FileDown, FileText, CircleDollarSign,
-  AlertCircle, TrendingUp, Printer,
+  AlertCircle, TrendingUp, CalendarDays, Receipt,
 } from 'lucide-react';
 import { dbHelpers } from '../lib/supabase';
 import { useAuth } from './Auth/AuthContext';
@@ -10,12 +10,30 @@ import type { Medico, Unidade, Procedimento } from '../types';
 const money = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const formatDate = (d: string) => (d ? d.split('T')[0].split('-').reverse().join('/') : '-');
 
+const generateMonthOptions = () => {
+  const months: { value: string; label: string }[] = [];
+  const today = new Date();
+  for (let i = -6; i <= 3; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth() + i, 1);
+    const value = d.toISOString().slice(0, 7);
+    const label = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    months.push({ value, label: label.charAt(0).toUpperCase() + label.slice(1) });
+  }
+  return months;
+};
+
+const monthLabel = (m: string) => {
+  const [y, mo] = m.split('-');
+  const names = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  return `${names[Number(mo) - 1] || mo}/${(y || '').slice(2)}`;
+};
+
 interface FiltrosRepasse {
   medico: string;
   dataInicio: string;
   dataFim: string;
-  procedimento: string; // 'todos' ou id do procedimento (nome)
-  unidade: string; // 'todas' ou id
+  procedimento: string;
+  unidade: string;
   status: 'todos' | 'pendente' | 'pago';
 }
 
@@ -32,6 +50,7 @@ export function RepasseParticularPagamentosComponent() {
   const { perfil } = useAuth();
   const isAdmin = perfil?.tipo === 'administrativo';
 
+  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [showModal, setShowModal] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [medicos, setMedicos] = useState<Medico[]>([]);
@@ -44,9 +63,18 @@ export function RepasseParticularPagamentosComponent() {
   const [paying, setPaying] = useState(false);
   const [paySuccess, setPaySuccess] = useState(false);
 
-  const load = async () => {
+  const loadPagos = async () => {
     setLoading(true);
     setError('');
+    const res = await dbHelpers.getRepassesParticularesPagosNoMes(month);
+    if (res.error) setError('Não foi possível carregar os repasses pagos.');
+    else setItems((res.data as any[]) || []);
+    setLoading(false);
+  };
+
+  useEffect(() => { void loadPagos(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [month]);
+
+  const loadModal = async () => {
     const [repRes, medRes, uniRes, procRes] = await Promise.all([
       dbHelpers.getRepassesParticularesPagamento({
         medico: filtros.medico,
@@ -66,10 +94,14 @@ export function RepasseParticularPagamentosComponent() {
     setUnidades((uniRes.data as Unidade[]) || []);
     setProcedimentos((procRes.data as Procedimento[]) || []);
     setSelected(new Set());
-    setLoading(false);
   };
 
-  useEffect(() => { if (showModal) void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [showModal, filtros]);
+  const openModal = () => {
+    setFiltros(initialFilters);
+    setError('');
+    setShowModal(true);
+    void loadModal();
+  };
 
   const totals = useMemo(() => {
     const bruto = items.reduce((s, i) => s + Number(i.valor_bruto || 0), 0);
@@ -111,7 +143,7 @@ export function RepasseParticularPagamentosComponent() {
     setPaying(false);
     if (falhas > 0) setError(`Não foi possível confirmar ${falhas} repasse(s). Tente novamente.`);
     else setPaySuccess(true);
-    await load();
+    await loadModal();
   };
 
   const emitirComprovante = () => {
@@ -197,22 +229,90 @@ export function RepasseParticularPagamentosComponent() {
         <div>
           <div className="eyebrow"><Wallet size={15} /> Financeiro</div>
           <h1>Repasse Particular</h1>
-          <p>Consulta os lançamentos do menu Particulares, marca os repasses pagos e emite o comprovante de pagamento.</p>
+          <p>Repasses pagos no mês. Use "Realizar repasse" para filtrar, marcar e pagar novos repasses.</p>
         </div>
         <div className="hero-actions">
-          <button className="button button-light" onClick={() => { setFiltros(initialFilters); setShowModal(true); }}>
+          <label className="month-picker">
+            <CalendarDays size={16} />
+            <select value={month} onChange={(e) => setMonth(e.target.value)}>
+              {generateMonthOptions().map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+          </label>
+          <button className="button button-light" onClick={openModal}>
             <Wallet size={18} /> Realizar repasse
           </button>
         </div>
       </section>
 
       <section className="summary-grid">
+        <div className="summary-card summary-green">
+          <span>Total pago em {monthLabel(month)}</span><strong>{money(totals.liquido)}</strong>
+          <small>{items.length} repasses pagos</small><CheckCircle />
+        </div>
+        <div className="summary-card summary-amber">
+          <span>Valor bruto pago</span><strong>{money(totals.bruto)}</strong>
+          <small>Soma dos valores brutos</small><CircleDollarSign />
+        </div>
         <div className="summary-card summary-blue">
-          <span>Como funciona</span>
-          <strong>1. Filtre · 2. Marque · 3. Pague</strong>
-          <small>Clique em "Realizar repasse" para começar</small><CircleDollarSign />
+          <span>Total descontado</span><strong>{money(totals.deducoes)}</strong>
+          <small>Custos, impostos, taxas e clínica</small><AlertCircle />
         </div>
       </section>
+
+      {error && <div className="alert-error">{error}</div>}
+
+      {/* Lista de repasses pagos no mês */}
+      <div className="rpp-section">
+        <div className="overflow-x-auto">
+          <table className="w-full" style={{ fontSize: 13 }}>
+            <thead style={{ background: '#f8f6fc', borderBottom: '1px solid #ede8f3' }}>
+              <tr>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#6b6378' }}>Pago em</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#6b6378' }}>Médico</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#6b6378' }}>Paciente</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#6b6378' }}>Procedimento</th>
+                <th style={{ padding: '12px 16px', textAlign: 'left', fontWeight: 600, color: '#6b6378' }}>Unidade</th>
+                <th style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 600, color: '#6b6378' }}>Bruto</th>
+                <th style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 600, color: '#6b6378' }}>Descontos</th>
+                <th style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 600, color: '#6b6378' }}>Repasse</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={8} style={{ padding: 32, textAlign: 'center', color: '#9a93a6' }}>Carregando...</td></tr>
+              ) : items.length === 0 ? (
+                <tr><td colSpan={8} style={{ padding: 32, textAlign: 'center', color: '#9a93a6' }}>
+                  <Receipt size={32} style={{ margin: '0 auto 8px', opacity: 0.4 }} />
+                  <div>Nenhum repasse pago em {monthLabel(month)}.</div>
+                </td></tr>
+              ) : items.map((item) => (
+                <tr key={item.id} style={{ borderBottom: '1px solid #f0edf4', transition: 'background .12s' }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = '#faf9fc')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}>
+                  <td style={{ padding: '10px 16px', fontWeight: 500 }}>{formatDate(item.data_pagamento)}</td>
+                  <td style={{ padding: '10px 16px', fontWeight: 500 }}>{item.medico?.nome || '-'}</td>
+                  <td style={{ padding: '10px 16px' }}>{item.nome_paciente}</td>
+                  <td style={{ padding: '10px 16px' }}>{item.procedimento_descricao || '-'}</td>
+                  <td style={{ padding: '10px 16px' }}>{item.unidade?.nome || '-'}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600 }}>{money(Number(item.valor_bruto))}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', color: '#b04545' }}>-{money(Number(item.total_deductions))}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 600, color: '#2e7d4f' }}>{money(Number(item.valor_liquido))}</td>
+                </tr>
+              ))}
+            </tbody>
+            {items.length > 0 && (
+              <tfoot style={{ background: '#f8f6fc', borderTop: '2px solid #ede8f3' }}>
+                <tr>
+                  <td colSpan={5} style={{ padding: '10px 16px', fontWeight: 600, textAlign: 'right' }}>Total pago no mês:</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700 }}>{money(totals.bruto)}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700, color: '#b04545' }}>-{money(totals.deducoes)}</td>
+                  <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700, color: '#2e7d4f' }}>{money(totals.liquido)}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
 
       {/* Modal de realização do repasse */}
       {showModal && (
@@ -299,9 +399,7 @@ export function RepasseParticularPagamentosComponent() {
                     </tr>
                   </thead>
                   <tbody>
-                    {loading ? (
-                      <tr><td colSpan={9} style={{ padding: 32, textAlign: 'center', color: '#9a93a6' }}>Carregando...</td></tr>
-                    ) : items.length === 0 ? (
+                    {items.length === 0 ? (
                       <tr><td colSpan={9} style={{ padding: 32, textAlign: 'center', color: '#9a93a6' }}>
                         <FileText size={32} style={{ margin: '0 auto 8px', opacity: 0.4 }} />
                         <div>Nenhum lançamento encontrado com esses filtros.</div>
@@ -360,10 +458,8 @@ export function RepasseParticularPagamentosComponent() {
                 <CheckCircle size={28} style={{ color: '#2e7d4f' }} />
               </div>
               <h3 style={{ fontSize: 20, fontWeight: 700, color: '#2b2236', marginBottom: 4 }}>Pagamento confirmado!</h3>
-              <p style={{ fontSize: 14, color: '#6b6378', marginBottom: 16 }}>Os repasses marcados foram registrados como pagos. Use "Emitir relatório de repasse" para gerar o comprovante.</p>
-              <button className="button button-primary" style={{ width: '100%' }} onClick={() => setPaySuccess(false)}>
-                <Printer size={16} style={{ marginRight: 6 }} /> Continuar
-              </button>
+              <p style={{ fontSize: 14, color: '#6b6378', marginBottom: 16 }}>Os repasses marcados foram registrados como pagos e agora aparecem na lista do mês.</p>
+              <button className="button button-primary" style={{ width: '100%' }} onClick={() => setPaySuccess(false)}>Continuar</button>
             </div>
           </div>
         </div>

@@ -323,6 +323,20 @@ export const dbHelpers = {
     return { data, error };
   },
 
+  async getRepassesParticularesPagosNoMes(month: string) {
+    const [ano, mes] = month.split('-').map(Number);
+    const inicio = `${month}-01`;
+    const fim = new Date(ano, mes, 0).toISOString().slice(0, 10);
+    const { data, error } = await supabase
+      .from('repasses_particulares')
+      .select(`*, medico:medicos(*), unidade:unidades(*), procedimento:procedimentos(*)`)
+      .eq('status_pagamento', 'pago')
+      .gte('data_pagamento', inicio)
+      .lte('data_pagamento', fim)
+      .order('data_pagamento', { ascending: false });
+    return { data, error };
+  },
+
   // --- alias de compatibilidade ---
   async getRepassesParticularByMonth(month: string) {
     return dbHelpers.getRepassesParticularesByMonth(month);
