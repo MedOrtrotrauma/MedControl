@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { RepasseComponent } from './components/Repasse';
 import { RepasseParticularComponent } from './components/RepasseParticular';
+import { RepasseParticularPagamentosComponent } from './components/RepasseParticularPagamentos';
 import { ImagemComponent } from './components/Imagem';
 import { RelatoriosComponent } from './components/Relatorios';
 import { CirurgiasExtracaoReport } from './components/Reports/CirurgiasExtracaoReport';
@@ -37,7 +38,7 @@ import { LoginForm } from './components/Auth/LoginForm';
 import { FinanceiroComponent } from './components/Financeiro';
 import type { TipoUsuario } from './components/Auth/AuthContext';
 
-type Page = 'dashboard' | 'repasse_socios' | 'particulares' | 'imagem' | 'relatorios' | 'relatorio_cirurgias' | 'medicos' | 'convenios' | 'hospitais' | 'unidades' | 'procedimentos' | 'cirurgias' | 'usuarios';
+type Page = 'dashboard' | 'repasse_socios' | 'particulares' | 'repasse_particular_pagamento' | 'imagem' | 'relatorios' | 'relatorio_cirurgias' | 'medicos' | 'convenios' | 'hospitais' | 'unidades' | 'procedimentos' | 'cirurgias' | 'usuarios';
 
 interface MenuItem { id: Page; label: string; icon: typeof BarChart3; roles: TipoUsuario[]; }
 interface MenuGroup { label: string; icon: typeof BarChart3; items: MenuItem[]; roles: TipoUsuario[]; }
@@ -46,6 +47,7 @@ interface MenuGroup { label: string; icon: typeof BarChart3; items: MenuItem[]; 
 const topItems: MenuItem[] = [
   { id: 'repasse_socios', label: 'Repasses cirurgias', icon: CircleDollarSign, roles: ['administrativo', 'medico'] },
   { id: 'particulares', label: 'Particulares', icon: CircleDollarSign, roles: ['administrativo', 'recepcao', 'medico'] },
+  { id: 'repasse_particular_pagamento', label: 'Repasse Particular', icon: Wallet, roles: ['administrativo', 'medico'] },
   { id: 'imagem', label: 'Imagem', icon: FileText, roles: ['administrativo', 'medico'] },
 ];
 
@@ -75,6 +77,7 @@ const pageTitles: Record<Page, string> = {
   dashboard: 'Dashboard',
   repasse_socios: 'Repasses cirurgias',
   particulares: 'Particulares',
+  repasse_particular_pagamento: 'Repasse Particular',
   relatorios: 'Relatório de particulares',
   relatorio_cirurgias: 'Relatório de cirurgias',
   medicos: 'Médicos',
@@ -128,6 +131,7 @@ function AppContent() {
       case 'dashboard': return <DashboardComponent />;
       case 'repasse_socios': return <RepasseComponent tipo="socio" />;
       case 'particulares': return <RepasseParticularComponent />;
+      case 'repasse_particular_pagamento': return <RepasseParticularPagamentosComponent />;
       case 'imagem': return <ImagemComponent />;
       case 'relatorios': return <RelatoriosComponent />;
       case 'relatorio_cirurgias': return <CirurgiasExtracaoReport />;

@@ -300,6 +300,29 @@ export const dbHelpers = {
     return { data, error };
   },
 
+  async getRepassesParticularesPagamento(filters: {
+    medico?: string;
+    dataInicio?: string;
+    dataFim?: string;
+    procedimento?: string;
+    unidade?: string;
+    status?: 'todos' | 'pendente' | 'pago';
+  } = {}) {
+    let q = supabase
+      .from('repasses_particulares')
+      .select(`*, medico:medicos(*), unidade:unidades(*), procedimento:procedimentos(*)`)
+      .order('data_procedimento', { ascending: false });
+    if (filters.medico) q = q.eq('medico_id', Number(filters.medico));
+    if (filters.unidade) q = q.eq('unidade_id', Number(filters.unidade));
+    if (filters.procedimento) q = q.eq('procedimento_descricao', filters.procedimento);
+    if (filters.dataInicio) q = q.gte('data_procedimento', filters.dataInicio);
+    if (filters.dataFim) q = q.lte('data_procedimento', filters.dataFim);
+    if (filters.status && filters.status !== 'todos') q = q.eq('status_pagamento', filters.status);
+    else q = q.neq('status_pagamento', 'arquivado');
+    const { data, error } = await q;
+    return { data, error };
+  },
+
   // --- alias de compatibilidade ---
   async getRepassesParticularByMonth(month: string) {
     return dbHelpers.getRepassesParticularesByMonth(month);
